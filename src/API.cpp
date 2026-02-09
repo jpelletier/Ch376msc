@@ -10,16 +10,26 @@
 /////////////////////////////////////////////////////////////////
 uint8_t Ch376msc::dirInfoRead(){
 	uint8_t tmpReturn;
-	if(_interface == UARTT){
-		sendCommand(CMD_DIR_INFO_READ);// max 16 files 0x00 - 0x0f
-		write(0xff);// current file is 0xff
-		tmpReturn = readSerDataUSB();
-	} else {//spi
-		spiBeginTransfer();
-		sendCommand(CMD_DIR_INFO_READ);// max 16 files 0x00 - 0x0f
-		write(0xff);// current file is 0xff
-		spiEndTransfer();
-		tmpReturn = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_DIR_INFO_READ);// max 16 files 0x00 - 0x0f
+			write(0xff);// current file is 0xff
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_DIR_INFO_READ);// max 16 files 0x00 - 0x0f
+			write(0xff);// current file is 0xff
+			spiEndTransfer();
+			tmpReturn = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_DIR_INFO_READ);// max 16 files 0x00 - 0x0f
+			write(0xff);// current file is 0xff
+			tmpReturn = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	rdFatInfo();
 	return tmpReturn;
@@ -41,15 +51,25 @@ void Ch376msc::writeFatData(){// see fat info table under next filename
 /////////////////////////////////////////////////////////////////
 uint8_t Ch376msc::mount(){ // return ANSWSUCCESS or ANSW DISK DISCON
 	uint8_t tmpReturn = 0;
-	if(_interface == UARTT) {
-		sendCommand(CMD_DISK_MOUNT);
-		tmpReturn = readSerDataUSB();
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_DISK_MOUNT);
-		spiEndTransfer();
-		tmpReturn = spiWaitInterrupt();
-	}//end if interface
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_DISK_MOUNT);
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_DISK_MOUNT);
+			spiEndTransfer();
+			tmpReturn = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_DISK_MOUNT);
+			tmpReturn = parWaitInterrupt();
+			break;
+		default:
+			;
+	}
+
 	if(!_errorCode && tmpReturn != ANSW_USB_INT_SUCCESS){
 		setError(tmpReturn);
 	}
@@ -58,14 +78,23 @@ uint8_t Ch376msc::mount(){ // return ANSWSUCCESS or ANSW DISK DISCON
 ///////////////////////////////////////////////////////////////
 uint8_t Ch376msc::fileEnumGo(){
 	uint8_t tmpReturn = 0;
-	if(_interface == UARTT){
-		sendCommand(CMD_FILE_ENUM_GO);
-		tmpReturn = readSerDataUSB();
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_FILE_ENUM_GO);
-		spiEndTransfer();
-		tmpReturn = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_FILE_ENUM_GO);
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_FILE_ENUM_GO);
+			spiEndTransfer();
+			tmpReturn = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_FILE_ENUM_GO);
+			tmpReturn = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	if(!_errorCode && (tmpReturn != ANSW_USB_INT_DISK_READ) && (tmpReturn != ANSW_ERR_MISS_FILE)){
 		setError(tmpReturn);
@@ -75,14 +104,23 @@ uint8_t Ch376msc::fileEnumGo(){
 //////////////////////////////////////////////////////////////
 uint8_t Ch376msc::byteRdGo(){
 	uint8_t tmpReturn = 0;
-	if(_interface == UARTT) {
-		sendCommand(CMD_BYTE_RD_GO);
-		tmpReturn = readSerDataUSB();
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_BYTE_RD_GO);
-		spiEndTransfer();
-		tmpReturn = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_BYTE_RD_GO);
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_BYTE_RD_GO);
+			spiEndTransfer();
+			tmpReturn = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_BYTE_RD_GO);
+			tmpReturn = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	if(!_errorCode && (tmpReturn != ANSW_USB_INT_DISK_READ) && (tmpReturn != ANSW_USB_INT_SUCCESS)){
 		setError(tmpReturn);
@@ -93,14 +131,23 @@ uint8_t Ch376msc::byteRdGo(){
 //////////////////////////////////////////////////////////////
 uint8_t Ch376msc::fileCreate(){
 	uint8_t tmpReturn = 0;
-	if(_interface == UARTT) {
-		sendCommand(CMD_FILE_CREATE);
-		tmpReturn = readSerDataUSB();
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_FILE_CREATE);
-		spiEndTransfer();
-		tmpReturn = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_FILE_CREATE);
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_FILE_CREATE);
+			spiEndTransfer();
+			tmpReturn = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_FILE_CREATE);
+			tmpReturn = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	return tmpReturn;
 }
@@ -108,28 +155,44 @@ void Ch376msc::rdFatInfo(){
 	uint8_t fatInfBuffer[32]; //temporary buffer for raw file FAT info
 	uint8_t dataLength;
 	bool owrflow = false;
-	if(_interface == UARTT){
-		sendCommand(CMD_RD_USB_DATA0);
-		dataLength = readSerDataUSB();
-		if(dataLength > sizeof(fatInfBuffer)){
-			owrflow = true;
-			dataLength = sizeof(fatInfBuffer);
-		}
-		for(uint8_t s =0;s < dataLength;s++){
-			fatInfBuffer[s] = readSerDataUSB();// fill up temporary buffer
-		}//end for
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_RD_USB_DATA0);
-		dataLength = spiReadData();
-		if(dataLength > sizeof(fatInfBuffer)){
-			owrflow = true;
-			dataLength = sizeof(fatInfBuffer);
-		}
-		for(uint8_t s =0;s < dataLength;s++){
-			fatInfBuffer[s] = spiReadData();// fill up temporary buffer
-		}//end for
-		spiEndTransfer();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_RD_USB_DATA0);
+			dataLength = readSerDataUSB();
+			if(dataLength > sizeof(fatInfBuffer)){
+				owrflow = true;
+				dataLength = sizeof(fatInfBuffer);
+			}
+			for(uint8_t s =0;s < dataLength;s++){
+				fatInfBuffer[s] = readSerDataUSB();// fill up temporary buffer
+			}//end for
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_RD_USB_DATA0);
+			dataLength = spiReadData();
+			if(dataLength > sizeof(fatInfBuffer)){
+				owrflow = true;
+				dataLength = sizeof(fatInfBuffer);
+			}
+			for(uint8_t s =0;s < dataLength;s++){
+				fatInfBuffer[s] = spiReadData();// fill up temporary buffer
+			}//end for
+			spiEndTransfer();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_RD_USB_DATA0);
+			dataLength = parReadData();
+			if(dataLength > sizeof(fatInfBuffer)){
+				owrflow = true;
+				dataLength = sizeof(fatInfBuffer);
+			}
+			for(uint8_t s =0;s < dataLength;s++){
+				fatInfBuffer[s] = parReadData();// fill up temporary buffer
+			}//end for
+			break;
+		default:
+			;
 	}
 	if(owrflow){
 		setError(CH376_ERR_OVERFLOW);
@@ -141,14 +204,23 @@ void Ch376msc::rdFatInfo(){
 /////////////////////////////////////////////////////////////////
 uint8_t Ch376msc::byteWrGo(){
 	uint8_t tmpReturn = 0;
-	if(_interface == UARTT) {
-		sendCommand(CMD_BYTE_WR_GO);
-		tmpReturn = readSerDataUSB();
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_BYTE_WR_GO);
-		spiEndTransfer();
-		tmpReturn = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_BYTE_WR_GO);
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_BYTE_WR_GO);
+			spiEndTransfer();
+			tmpReturn = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_BYTE_WR_GO);
+			tmpReturn = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	if(!_errorCode && (tmpReturn != ANSW_USB_INT_DISK_WRITE) && (tmpReturn != ANSW_USB_INT_SUCCESS)){
 		setError(tmpReturn);
@@ -159,18 +231,29 @@ uint8_t Ch376msc::byteWrGo(){
 /////////////////////////////////////////////////////////////////
 uint8_t Ch376msc::reqByteRead(uint8_t a){
 	uint8_t tmpReturn = 0;
-	if(_interface == UARTT){
-		sendCommand(CMD_BYTE_READ);
-		write(a); // request data stream length for reading, 00 - FF
-		write((uint8_t)0x00);
-		tmpReturn= readSerDataUSB();
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_BYTE_READ);
-		write(a); // request data stream length for reading, 00 - FF
-		write((uint8_t)0x00);
-		spiEndTransfer();
-		tmpReturn= spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_BYTE_READ);
+			write(a); // request data stream length for reading, 00 - FF
+			write((uint8_t)0x00);
+			tmpReturn= readSerDataUSB();
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_BYTE_READ);
+			write(a); // request data stream length for reading, 00 - FF
+			write((uint8_t)0x00);
+			spiEndTransfer();
+			tmpReturn= spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_BYTE_READ);
+			write(a); // request data stream length for reading, 00 - FF
+			write((uint8_t)0x00);
+			tmpReturn = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	if(!_errorCode && (tmpReturn != ANSW_USB_INT_SUCCESS) && (tmpReturn != ANSW_USB_INT_DISK_READ)){
 		setError(tmpReturn);
@@ -181,18 +264,29 @@ uint8_t Ch376msc::reqByteRead(uint8_t a){
 ////////////////////////////////////////////////////////////////
 uint8_t Ch376msc::reqByteWrite(uint8_t a){
 	uint8_t tmpReturn = 0;
-	if(_interface == UARTT) {
-		sendCommand(CMD_BYTE_WRITE);
-		write(a); // request data stream length for writing, 00 - FF
-		write((uint8_t)0x00);
-		tmpReturn = readSerDataUSB();
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_BYTE_WRITE);
-		write(a); // request data stream length for writing, 00 - FF
-		write((uint8_t)0x00);
-		spiEndTransfer();
-		tmpReturn = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_BYTE_WRITE);
+			write(a); // request data stream length for writing, 00 - FF
+			write((uint8_t)0x00);
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_BYTE_WRITE);
+			write(a); // request data stream length for writing, 00 - FF
+			write((uint8_t)0x00);
+			spiEndTransfer();
+			tmpReturn = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_BYTE_WRITE);
+			write(a); // request data stream length for writing, 00 - FF
+			write((uint8_t)0x00);
+			tmpReturn = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	if(!_errorCode && (tmpReturn != ANSW_USB_INT_SUCCESS) && (tmpReturn != ANSW_USB_INT_DISK_WRITE)){
 		setError(tmpReturn);
@@ -212,33 +306,49 @@ void Ch376msc::sendFilename(){
 /////////////////////////////////////////////////////////////////
 void Ch376msc::rdDiskInfo(){
 	uint8_t dataLength;
-	uint8_t tmpReturn;
+	uint8_t tmpReturn = 0;
 	uint8_t tmpdata[9];
-	if(_interface == UARTT){
-		sendCommand(CMD_DISK_QUERY);
-		tmpReturn= readSerDataUSB();
-		if(tmpReturn == ANSW_USB_INT_SUCCESS){
-			sendCommand(CMD_RD_USB_DATA0);
-			dataLength = readSerDataUSB();
-			for(uint8_t s =0;s < dataLength;s++){
-				tmpdata[s] = readSerDataUSB();// fill up temporary buffer
-			}//end for
-		}//end if success
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_DISK_QUERY);
-		spiEndTransfer();
-		tmpReturn= spiWaitInterrupt();
-		if(tmpReturn == ANSW_USB_INT_SUCCESS){
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_DISK_QUERY);
+			tmpReturn= readSerDataUSB();
+			if(tmpReturn == ANSW_USB_INT_SUCCESS){
+				sendCommand(CMD_RD_USB_DATA0);
+				dataLength = readSerDataUSB();
+				for(uint8_t s =0;s < dataLength;s++){
+					tmpdata[s] = readSerDataUSB();// fill up temporary buffer
+				}//end for
+			}//end if success
+			break;
+		case SPII:
 			spiBeginTransfer();
-			sendCommand(CMD_RD_USB_DATA0);
-			dataLength = spiReadData();
-			for(uint8_t s =0;s < dataLength;s++){
-				tmpdata[s] = spiReadData();// fill up temporary buffer
-			}//end for
+			sendCommand(CMD_DISK_QUERY);
 			spiEndTransfer();
-		}//end if success
-	}//end if UART
+			tmpReturn= spiWaitInterrupt();
+			if(tmpReturn == ANSW_USB_INT_SUCCESS){
+				spiBeginTransfer();
+				sendCommand(CMD_RD_USB_DATA0);
+				dataLength = spiReadData();
+				for(uint8_t s =0;s < dataLength;s++){
+					tmpdata[s] = spiReadData();// fill up temporary buffer
+				}//end for
+				spiEndTransfer();
+			}//end if success
+			break;
+		case PARALLELL:
+			sendCommand(CMD_DISK_QUERY);
+			tmpReturn= parWaitInterrupt();
+			if(tmpReturn == ANSW_USB_INT_SUCCESS){
+				sendCommand(CMD_RD_USB_DATA0);
+				dataLength = parReadData();
+				for(uint8_t s =0;s < dataLength;s++){
+					tmpdata[s] = parReadData();// fill up temporary buffer
+				}//end for
+			}//end if success
+			break;
+		default:
+			;
+	}
 	if(tmpReturn != ANSW_USB_INT_SUCCESS){// unknown partition issue #22
 		if(!_errorCode){
 			setError(tmpReturn);
@@ -252,14 +362,23 @@ void Ch376msc::rdDiskInfo(){
 ///////////////////////////////////////////////////////////////
 uint8_t Ch376msc::dirCreate(){
 	uint8_t tmpReturn;
-	if(_interface == UARTT) {
-		sendCommand(CMD_DIR_CREATE);
-		tmpReturn = readSerDataUSB();
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_DIR_CREATE);
-		spiEndTransfer();
-		tmpReturn = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_DIR_CREATE);
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_DIR_CREATE);
+			spiEndTransfer();
+			tmpReturn = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_DIR_CREATE);
+			tmpReturn = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	return tmpReturn;
 }
@@ -270,24 +389,34 @@ void Ch376msc::driveAttach(){
 		if(_driveSource == 0){//if USB
 			setMode(MODE_HOST_1);//TODO:if 5F failure
 			setMode(MODE_HOST_2);
-			if(_interface == UARTT){
-				tmpReturn = readSerDataUSB();
-			} else {
-				tmpReturn = spiWaitInterrupt();
-			}//end if interface
+			switch(_interface){
+				case UARTT:
+					tmpReturn = readSerDataUSB();
+					break;
+				case SPII:
+					tmpReturn = spiWaitInterrupt();
+					break;
+				case PARALLELL:
+					tmpReturn = parWaitInterrupt();
+					break;
+				default:
+					;
+			}//end switch interface
 		}//end if usb
-			if(tmpReturn == ANSW_USB_INT_CONNECT){// TODO: itt figyelni
-				for(uint8_t a = 0;a < 5;a++){//try to mount, delay in worst case ~(number of attempts * ANSWTIMEOUT ms)
-					tmpReturn = mount();
-					if(tmpReturn == ANSW_USB_INT_SUCCESS){
-						clearError();
-						_deviceAttached = true;
-						break;
-					} else if(_errorCode != CH376_ERR_TIMEOUT){
-						break;
-					}//end if Success
-				}//end for
-			} else driveDetach();
+
+		if(tmpReturn == ANSW_USB_INT_CONNECT){// TODO: itt figyelni
+			for(uint8_t a = 0;a < 5;a++){//try to mount, delay in worst case ~(number of attempts * ANSWTIMEOUT ms)
+				tmpReturn = mount();
+				if(tmpReturn == ANSW_USB_INT_SUCCESS){
+					clearError();
+					_deviceAttached = true;
+					break;
+				} else if(_errorCode != CH376_ERR_TIMEOUT){
+					break;
+				}//end if Success
+			}//end for
+		} else driveDetach();
+
 		if(_deviceAttached)	rdDiskInfo();
 }
 ///////////////

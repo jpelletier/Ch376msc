@@ -2,10 +2,13 @@ const uint32_t CURSORBEGIN = 0x00000000;
 const uint32_t CURSOREND = 0xFFFFFFFF;
 const uint16_t SECTORSIZE = 512;
 
-//#define SPI_SCK_KHZ(speedKhz) (1000UL * speedKhz) //get the speed in Hz
-//#define SPI_SCK_MHZ(speedMhz) (1000000UL * speedMhz) //get the speed in Hz
-#define SPI_SCK_KHZ(speedKhz) SPISettings(1000UL * speedKhz, MSBFIRST, SPI_MODE0) //with this macro i save ~100byte program space
-#define SPI_SCK_MHZ(speedMhz) SPISettings(1000000UL * speedMhz, MSBFIRST, SPI_MODE0)
+#define SPI_SCK_KHZ(speedKhz) (1000UL * speedKhz) //get the speed in Hz
+#define SPI_SCK_MHZ(speedMhz) (1000000UL * speedMhz) //get the speed in Hz
+//#define SPI_SCK_KHZ(speedKhz) SPISettings(1000UL * speedKhz, MSBFIRST, SPI_MODE0) //with this macro i save ~100byte program space
+//#define SPI_SCK_MHZ(speedMhz) SPISettings(1000000UL * speedMhz, MSBFIRST, SPI_MODE0)
+
+
+
 ////////////Commands/////////
 const uint8_t CMD_GET_IC_VER = 0x01;
 	//Result: 1 byte in data register, version number & 0x3F
@@ -270,10 +273,16 @@ const uint8_t CH376_ATTR_SYSTEM = 0x04; //system file
 const uint8_t CH376_ATTR_VOLUME_ID = 0x08; //Volume label
 const uint8_t CH376_ATTR_DIRECTORY = 0x10; //subdirectory (folder)
 const uint8_t CH376_ATTR_ARCHIVE = 0x20; //archive (normal) file
+
+// Parallel mode bit A0: register select
+const uint8_t CH376_ADR_CTL_ST = 1;
+const uint8_t CH376_ADR_DATA = 0;
+
 ////////////////////////////////////////////
 enum commInterface{
 	UARTT,
-	SPII
+	SPII,
+	PARALLELL
 };
 
 enum fileProcessENUM { // for file read/write state machine

@@ -23,22 +23,35 @@ Ch376msc::Ch376msc(Stream &sUsb) { // @suppress("Class members should be properl
 	_hwSerial = false;
 }
 
-Ch376msc::Ch376msc(uint8_t spiSelect, uint8_t intPin, SPISettings speed){ // @suppress("Class members should be properly initialized")
+Ch376msc::Ch376msc(uint8_t spiSelect, uint8_t intPin, uint32_t speed){ // @suppress("Class members should be properly initialized")
 	_interface = SPII;
 	_intPin = intPin;
 	_spiChipSelect = spiSelect;
 	//_speed = speed;
-	_spiSpeed = speed;
+	_spiSpeed = SPISettings(speed, MSBFIRST, SPI_MODE0);
 }
 
 //with SPI, MISO as INT pin(the SPI bus is only available for CH376, SPI bus can`t be shared with other SPI devices)
-Ch376msc::Ch376msc(uint8_t spiSelect, SPISettings speed){ // @suppress("Class members should be properly initialized")
+Ch376msc::Ch376msc(uint8_t spiSelect, uint32_t speed){ // @suppress("Class members should be properly initialized")
 	_interface = SPII;
 	_intPin = MISO; // use the SPI MISO for interrupt JUST if no other device is using the SPI bus!!
 	_spiChipSelect = spiSelect;
 	//_speed = speed;
-	_spiSpeed = speed;
+	_spiSpeed = SPISettings(speed, MSBFIRST, SPI_MODE0);
 }
+
+//Parallel mode: D0-7 <--> Arduino PC0-3,PD4-7 (A0-3, D4-7)
+// PC4, PC5, PD2, PD3, PB0, PB1
+// PB2, PB3, PB4, PB5 (if SPI not used)
+Ch376msc::Ch376msc(uint8_t nCsPin, uint8_t A0Pin, uint8_t nRdPin, uint8_t nWrPin, uint8_t intPin){ // @suppress("Class members should be properly initialized")
+	_interface = PARALLELL;
+	_CsPin = nCsPin;
+	_A0Pin = A0Pin;
+	_RdPin = nRdPin;
+	_WrPin = nWrPin, 
+	_intPin = intPin;
+}
+
 Ch376msc::~Ch376msc() {
 	//  Auto-generated destructor stub
 }
@@ -46,32 +59,49 @@ Ch376msc::~Ch376msc() {
 /////////////////////////////////////////////////////////////////
 void Ch376msc::init(){
 	delay(60);//wait for VCC to normalize
-	if(_interface == SPII){
-		if(_intPin != MISO){
-			pinMode(_intPin, INPUT_PULLUP);
-		}
-		pinMode(_spiChipSelect, OUTPUT);
-		digitalWrite(_spiChipSelect, HIGH);
-		SPI.begin();
-		spiBeginTransfer();
-		sendCommand(CMD_RESET_ALL);
-		spiEndTransfer();
-		delay(100);// wait after reset command
-		if(_intPin == MISO){ // if we use MISO as interrupt pin, then tell it to the device ;)
+
+	switch(_interface){
+		case UARTT:
+			if(_hwSerial) _comPortHW->begin(9600);// start with default speed
+			sendCommand(CMD_RESET_ALL);
+			delay(100);// wait after reset command, according to the datasheet 35ms is required, but that was too short
+			if(_hwSerial){ // if Hardware serial is initialized
+				setSpeed(); // Dynamically configure the com speed
+			}
+			break;
+		case SPII:
+			if(_intPin != MISO){
+				pinMode(_intPin, INPUT_PULLUP);
+			}
+			pinMode(_spiChipSelect, OUTPUT);
+			digitalWrite(_spiChipSelect, HIGH);
+			SPI.begin();
 			spiBeginTransfer();
-			sendCommand(CMD_SET_SD0_INT);
-			write(0x16);
-			write(0x90);
+			sendCommand(CMD_RESET_ALL);
 			spiEndTransfer();
-		}//end if
-	} else {//UART
-		if(_hwSerial) _comPortHW->begin(9600);// start with default speed
-		sendCommand(CMD_RESET_ALL);
-		delay(100);// wait after reset command, according to the datasheet 35ms is required, but that was too short
-		if(_hwSerial){ // if Hardware serial is initialized
-			setSpeed(); // Dynamically configure the com speed
-		}
-	}//end if UART
+			delay(100);// wait after reset command
+			if(_intPin == MISO){ // if we use MISO as interrupt pin, then tell it to the device ;)
+				spiBeginTransfer();
+				sendCommand(CMD_SET_SD0_INT);
+				write(0x16);
+				write(0x90);
+				spiEndTransfer();
+			}//end if
+			break;
+		case PARALLELL:
+			pinMode(_intPin, INPUT_PULLUP);
+			parSetBusDirection(OUTPUT);
+
+			//_CsPin, _A0Pin, _RdPin, _WrPin
+			parBusInactive();
+
+			sendCommand(CMD_RESET_ALL);
+			delay(100);// wait after reset command
+			break;
+		default:
+			;
+	}
+
 	_controllerReady = pingDevice();// check the communication
 	if(_controllerReady) clearError();// reinit clear last error code
 	setMode(MODE_HOST_0);
@@ -81,20 +111,32 @@ void Ch376msc::init(){
 /////////////////////////////////////////////////////////////////
 uint8_t Ch376msc::pingDevice(){
 	uint8_t tmpReturn = 0;
-	if(_interface == UARTT){
-		sendCommand(CMD_CHECK_EXIST);
-		write(0x01); // ez ertek negaltjat adja vissza
-		if(readSerDataUSB() == 0xFE){
-			tmpReturn = 1;//true
-		}
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_CHECK_EXIST);
-		write(0x01); // ez ertek negaltjat adja vissza
-		if(spiReadData() == 0xFE){
-			tmpReturn = 1;//true
-		}
-		spiEndTransfer();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_CHECK_EXIST);
+			write(0x01); // ez ertek negaltjat adja vissza
+			if(readSerDataUSB() == 0xFE){
+				tmpReturn = 1;//true
+			}
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_CHECK_EXIST);
+			write(0x01); // ez ertek negaltjat adja vissza
+			if(spiReadData() == 0xFE){
+				tmpReturn = 1;//true
+			}
+			spiEndTransfer();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_CHECK_EXIST);
+			write(0x01); // ez ertek negaltjat adja vissza
+			if(parReadData() == 0xFE){
+				tmpReturn = 1;//true
+			}
+			break;
+		default:
+			;
 	}
 	if(!tmpReturn){
 		setError(CH376_ERR_NO_RESPONSE);
@@ -123,23 +165,33 @@ bool Ch376msc::driveReady(){//returns TRUE if the drive ready
 		}//end if not INT SUCCESS
 	}//end if interface
 	return _deviceAttached;
-
 }
 
 /////////////////////////////////////////////////////////////////
 bool Ch376msc::checkIntMessage(){ //always call this function to get INT# message if thumb drive are attached/detached
 	uint8_t tmpReturn = 0;
 	bool intRequest = false;
-		if(_interface == UARTT){
-			while(_comPort->available()){ // while is needed, after connecting media, the ch376 send 3 message(connect, disconnect, connect)
-				tmpReturn = readSerDataUSB();
-			}//end while
-		} else {//spi
-			while(!digitalRead(_intPin)){
-				tmpReturn = getInterrupt(); // get int message
-				delay(10);//sadly but it required for stability, sometime prior attaching drive the CH376 produce more interrupts
-			}// end while
-		}//end if interface
+		switch(_interface){
+			case UARTT:
+				while(_comPort->available()){ // while is needed, after connecting media, the ch376 send 3 message(connect, disconnect, connect)
+					tmpReturn = readSerDataUSB();
+				}//end while
+				break;
+			case SPII://spi
+				while(!digitalRead(_intPin)){
+					tmpReturn = spiGetInterrupt(); // get int message
+					delay(10);//sadly but it required for stability, sometime prior attaching drive the CH376 produce more interrupts
+				}// end while
+				break;
+			case PARALLELL:
+				while(!digitalRead(_intPin)){
+					tmpReturn = parGetInterrupt(); // get int message
+					delay(10);//sadly but it required for stability, sometime prior attaching drive the CH376 produce more interrupts
+				}// end while
+				break;
+			default:
+				;
+		}
 		switch(tmpReturn){ // 0x15 device attached, 0x16 device disconnect
 		case ANSW_USB_INT_CONNECT:
 			intRequest = true;
@@ -156,14 +208,23 @@ bool Ch376msc::checkIntMessage(){ //always call this function to get INT# messag
 /////////////////////////////////////////////////////////////////
 uint8_t Ch376msc::openFile(){
 	if(!_deviceAttached) return 0x00;
-	if(_interface == UARTT){
-		sendCommand(CMD_FILE_OPEN);
-		_answer = readSerDataUSB();
-	} else {//spi
-		spiBeginTransfer();
-		sendCommand(CMD_FILE_OPEN);
-		spiEndTransfer();
-		_answer = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_FILE_OPEN);
+			_answer = readSerDataUSB();
+			break;
+		case SPII://spi
+			spiBeginTransfer();
+			sendCommand(CMD_FILE_OPEN);
+			spiEndTransfer();
+			_answer = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_FILE_OPEN);
+			_answer = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	if(_answer == ANSW_USB_INT_SUCCESS){ // get the file size
 		dirInfoRead();
@@ -177,24 +238,37 @@ uint8_t Ch376msc::saveFileAttrb(){
 	uint8_t tmpReturn = 0;
 	if(!_deviceAttached) return 0x00;
 	_fileWrite = 1;
-	if(_interface == UARTT) {
-		sendCommand(CMD_DIR_INFO_READ);
-		write(0xff);// current file is 0xff
-		readSerDataUSB();
-		writeFatData();//send fat data
-		sendCommand(CMD_DIR_INFO_SAVE);
-		tmpReturn = readSerDataUSB();
-	} else {//spi
-		spiBeginTransfer();
-		sendCommand(CMD_DIR_INFO_READ);
-		write(0xff);// current file is 0xff
-		spiEndTransfer();
-		spiWaitInterrupt();
-		writeFatData();//send fat data
-		spiBeginTransfer();
-		sendCommand(CMD_DIR_INFO_SAVE);
-		spiEndTransfer();
-		tmpReturn = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_DIR_INFO_READ);
+			write(0xff);// current file is 0xff
+			readSerDataUSB();
+			writeFatData();//send fat data
+			sendCommand(CMD_DIR_INFO_SAVE);
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII://spi
+			spiBeginTransfer();
+			sendCommand(CMD_DIR_INFO_READ);
+			write(0xff);// current file is 0xff
+			spiEndTransfer();
+			spiWaitInterrupt();
+			writeFatData();//send fat data
+			spiBeginTransfer();
+			sendCommand(CMD_DIR_INFO_SAVE);
+			spiEndTransfer();
+			tmpReturn = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_DIR_INFO_READ);
+			write(0xff);// current file is 0xff
+			parWaitInterrupt();
+			writeFatData();//send fat data
+			sendCommand(CMD_DIR_INFO_SAVE);
+			tmpReturn = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	return tmpReturn;
 }
@@ -209,16 +283,26 @@ uint8_t Ch376msc::closeFile(){ // 0x00 - w/o filesize update, 0x01 with filesize
 	if(_fileWrite == 1){ // if closing file after write procedure
 		d = 0x01; // close with 0x01 (to update file length)
 	}
-	if(_interface == UARTT){
-		sendCommand(CMD_FILE_CLOSE);
-		write(d);
-		tmpReturn = readSerDataUSB();
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_FILE_CLOSE);
-		write(d);
-		spiEndTransfer();
-		tmpReturn = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_FILE_CLOSE);
+			write(d);
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_FILE_CLOSE);
+			write(d);
+			spiEndTransfer();
+			tmpReturn = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_FILE_CLOSE);
+			write(d);
+			tmpReturn = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 
 	cd("/", 0);//back to the root directory if any file operation has occurred
@@ -230,14 +314,23 @@ uint8_t Ch376msc::closeFile(){ // 0x00 - w/o filesize update, 0x01 with filesize
 uint8_t Ch376msc::deleteFile(){
 	if(!_deviceAttached) return 0x00;
 	openFile();
-	if(_interface == UARTT) {
-		sendCommand(CMD_FILE_ERASE);
-		_answer = readSerDataUSB();
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_FILE_ERASE);
-		spiEndTransfer();
-		_answer = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_FILE_ERASE);
+			_answer = readSerDataUSB();
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_FILE_ERASE);
+			spiEndTransfer();
+			_answer = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_FILE_ERASE);
+			_answer = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	cd("/",0);
 	return _answer;
@@ -318,11 +411,19 @@ uint8_t Ch376msc::moveCursor(uint32_t position){
 	write(_cursorPos.b[1]);
 	write(_cursorPos.b[2]);
 	write(_cursorPos.b[3]);
-	if(_interface == UARTT){
-		tmpReturn = readSerDataUSB();
-	} else {
-		spiEndTransfer();
-		tmpReturn = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII:
+			spiEndTransfer();
+			tmpReturn = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			tmpReturn = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	if(_cursorPos.value > _fileData.size){
 		_cursorPos.value = _fileData.size;//set the valid position
@@ -371,14 +472,23 @@ uint8_t Ch376msc::cd(const char* dirPath, bool mkDir){
 uint8_t Ch376msc::deleteDir() {
 
 	if(!_deviceAttached) return 0x00;
-	if(_interface == UARTT) {
-		sendCommand(CMD_FILE_ERASE);
-		_answer = readSerDataUSB();
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_FILE_ERASE);
-		spiEndTransfer();
-		_answer = spiWaitInterrupt();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_FILE_ERASE);
+			_answer = readSerDataUSB();
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_FILE_ERASE);
+			spiEndTransfer();
+			_answer = spiWaitInterrupt();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_FILE_ERASE);
+			_answer = parWaitInterrupt();
+			break;
+		default:
+			;
 	}
 	cd("/",0);
 	return _answer;

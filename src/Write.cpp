@@ -134,13 +134,22 @@ uint8_t Ch376msc::writeNumln(double buffer){
 uint8_t Ch376msc::writeDataFromBuff(uint8_t* buffer){//====================
 	uint8_t oldCounter = _byteCounter; //old buffer counter
 	uint8_t dataLength; // data stream size
-	if(_interface == UARTT) {
-		sendCommand(CMD_WR_REQ_DATA);
-		dataLength = readSerDataUSB(); // data stream size
-	} else {
-		spiBeginTransfer();
-		sendCommand(CMD_WR_REQ_DATA);
-		dataLength = spiReadData(); // data stream size
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_WR_REQ_DATA);
+			dataLength = readSerDataUSB(); // data stream size
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_WR_REQ_DATA);
+			dataLength = spiReadData(); // data stream size
+			break;
+		case PARALLELL:
+			sendCommand(CMD_WR_REQ_DATA);
+			dataLength = parReadData(); // data stream size
+			break;
+		default:
+			;
 	}
 	while(_byteCounter < (dataLength + oldCounter)){
 		write(buffer[_byteCounter]); // read data from buffer and write to serial port

@@ -49,10 +49,15 @@ public:
 	Ch376msc(HardwareSerial &usb, uint32_t speed);//HW serial
 	Ch376msc(Stream &sUsb);// SW serial
 
-	//Ch376msc(uint8_t spiSelect, uint8_t intPin, uint32_t speed = SPI_SCK_KHZ(125));
-	//Ch376msc(uint8_t spiSelect, uint32_t speed = SPI_SCK_KHZ(125));//SPI with MISO as Interrupt pin
-	Ch376msc(uint8_t spiSelect, uint8_t intPin, SPISettings speed = SPI_SCK_KHZ(125));
-	Ch376msc(uint8_t spiSelect, SPISettings speed = SPI_SCK_KHZ(125));//SPI with MISO as Interrupt pin
+	Ch376msc(uint8_t spiSelect, uint8_t intPin, uint32_t speed = SPI_SCK_KHZ(125));
+	Ch376msc(uint8_t spiSelect, uint32_t speed = SPI_SCK_KHZ(125));//SPI with MISO as Interrupt pin
+	//Ch376msc(uint8_t spiSelect, uint8_t intPin, SPISettings speed = SPI_SCK_KHZ(125));
+	//Ch376msc(uint8_t spiSelect, SPISettings speed = SPI_SCK_KHZ(125));//SPI with MISO as Interrupt pin
+
+	//Parallel mode: D0-7 <--> Arduino PC0-3,PD4-7 (A0-3, D4-7)
+	// PC4, PC5, PD2, PD3, PB0, PB1
+	// PB2, PB3, PB4, PB5 (if SPI not used)
+	Ch376msc(uint8_t nCsPin, uint8_t A0Pin, uint8_t nRdPin, uint8_t nWrPin, uint8_t intPin);
 
 	virtual ~Ch376msc();//destructor
 	////////////////////////////////////////////////
@@ -138,10 +143,19 @@ private:
 	void driveAttach();
 	void driveDetach();
 
+	void parSetBusDirection(uint8_t dir);
+	void parBusInactive();
+	uint8_t parReadData();
+	uint8_t parWaitInterrupt();
+	uint8_t parGetInterrupt();
+	uint8_t parRead(uint8_t Adr0);
+	uint8_t parWrite(uint8_t Adr0, uint8_t value);
+	uint8_t parReadStatus();
+
 	uint8_t spiWaitInterrupt();
 	uint8_t spiReadData();
 	uint8_t mount();
-	uint8_t getInterrupt();
+	uint8_t spiGetInterrupt();
 	uint8_t fileEnumGo();
 	uint8_t byteRdGo();
 	uint8_t fileCreate();
@@ -186,6 +200,11 @@ private:
 	uint16_t _sectorCounter = 0;// variable for proper reading
 	uint32_t _speed ; // Serial communication speed
 
+	uint8_t _CsPin = 0;
+	uint8_t _A0Pin = 0;
+	uint8_t _RdPin = 0;
+	uint8_t _WrPin = 0; 
+
 	fSizeContainer _cursorPos; //unsigned long union
 
 	char _filename[12];
@@ -199,8 +218,6 @@ private:
 
 	fatFileInfo _fileData;
 	diskInfo _diskData;
-
-
 };//end class
 
 #endif /* Ch376msc_H_ */

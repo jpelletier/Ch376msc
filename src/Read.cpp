@@ -75,30 +75,47 @@ uint8_t Ch376msc::readDataToBuff(uint8_t* buffer, uint8_t siz){
 	uint8_t oldCounter = _byteCounter; //old buffer counter
 	uint8_t dataLength = 0; // data stream size
 
-	if(_interface == UARTT) {
-		sendCommand(CMD_RD_USB_DATA0);
-		dataLength = readSerDataUSB(); // data stream size
-		if(dataLength > siz){
-			setError(CH376_ERR_OVERFLOW);//overflow
-			return 0;
-		}
-		while(_byteCounter < (dataLength + oldCounter)){
-			buffer[_byteCounter]=readSerDataUSB(); // incoming data add to buffer
-			_byteCounter ++;
-		}//end while
-	} else {
-	spiBeginTransfer();
-	sendCommand(CMD_RD_USB_DATA0);
-	dataLength = spiReadData(); // data stream size
-	if(dataLength > siz){
-		setError(CH376_ERR_OVERFLOW);//overflow
-		return 0;
-	}
-	while(_byteCounter < (dataLength + oldCounter)){
-		buffer[_byteCounter]=spiReadData(); // incoming data add to buffer
-		_byteCounter ++;
-	}//end while
-	spiEndTransfer();
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_RD_USB_DATA0);
+			dataLength = readSerDataUSB(); // data stream size
+			if(dataLength > siz){
+				setError(CH376_ERR_OVERFLOW);//overflow
+				return 0;
+			}
+			while(_byteCounter < (dataLength + oldCounter)){
+				buffer[_byteCounter]=readSerDataUSB(); // incoming data add to buffer
+				_byteCounter ++;
+			}//end while
+			break;
+		case SPII:
+			spiBeginTransfer();
+			sendCommand(CMD_RD_USB_DATA0);
+			dataLength = spiReadData(); // data stream size
+			if(dataLength > siz){
+				setError(CH376_ERR_OVERFLOW);//overflow
+				return 0;
+			}
+			while(_byteCounter < (dataLength + oldCounter)){
+				buffer[_byteCounter]=spiReadData(); // incoming data add to buffer
+				_byteCounter ++;
+			}//end while
+			spiEndTransfer();
+			break;
+		case PARALLELL:
+			sendCommand(CMD_RD_USB_DATA0);
+			dataLength = parReadData(); // data stream size
+			if(dataLength > siz){
+				setError(CH376_ERR_OVERFLOW);//overflow
+				return 0;
+			}
+			while(_byteCounter < (dataLength + oldCounter)){
+				buffer[_byteCounter]=parReadData(); // incoming data add to buffer
+				_byteCounter ++;
+			}//end while
+			break;
+		default:
+			;
 	}
 	return dataLength;
 }
@@ -160,6 +177,6 @@ uint8_t Ch376msc::readMachine(uint8_t* buffer, uint8_t b_size){ //buffer for rea
 				break;
 		}//end switch
 	}//end while
-		return tmpReturn;
+	return tmpReturn;
 }
 

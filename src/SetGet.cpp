@@ -56,18 +56,30 @@ void Ch376msc::setSource(uint8_t inpSource){
 /////////////////////////////////////////////////////////////////
 uint8_t Ch376msc::setMode(uint8_t mode){
 	uint8_t tmpReturn = 0;
-	if(_interface == UARTT){
-		sendCommand(CMD_SET_USB_MODE);
-		write(mode);
-		tmpReturn = readSerDataUSB();
-	} else {//spi
-		spiBeginTransfer();
-		sendCommand(CMD_SET_USB_MODE);
-		write(mode);
-		delayMicroseconds(10);
-		tmpReturn = spiReadData();
-		spiEndTransfer();
-		delayMicroseconds(40);
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_SET_USB_MODE);
+			write(mode);
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII://spi
+			spiBeginTransfer();
+			sendCommand(CMD_SET_USB_MODE);
+			write(mode);
+			delayMicroseconds(10);
+			tmpReturn = spiReadData();
+			spiEndTransfer();
+			delayMicroseconds(40);
+			break;
+		case PARALLELL:
+			sendCommand(CMD_SET_USB_MODE);
+			write(mode);
+			delayMicroseconds(10);
+			tmpReturn = parReadData();
+			delayMicroseconds(40);
+			break;
+		default:
+			;
 	}
 	return tmpReturn; // success or fail
 }
@@ -347,18 +359,28 @@ bool Ch376msc::getEOF(){
 
 uint8_t Ch376msc::getChipVer(){
 	uint8_t tmpReturn = 0;
-	if(_interface == UARTT){
-		sendCommand(CMD_GET_IC_VER);
-		//write(mode);
-		tmpReturn = readSerDataUSB();
-	} else {//spi
-		spiBeginTransfer();
-		sendCommand(CMD_GET_IC_VER);
-		//write(mode);
-		delayMicroseconds(10);
-		tmpReturn = spiReadData();
-		spiEndTransfer();
-		//delayMicroseconds(40);
+	switch(_interface){
+		case UARTT:
+			sendCommand(CMD_GET_IC_VER);
+			//write(mode);
+			tmpReturn = readSerDataUSB();
+			break;
+		case SPII://spi
+			spiBeginTransfer();
+			sendCommand(CMD_GET_IC_VER);
+			//write(mode);
+			delayMicroseconds(10);
+			tmpReturn = spiReadData();
+			spiEndTransfer();
+			//delayMicroseconds(40);
+			break;
+		case PARALLELL:
+			sendCommand(CMD_GET_IC_VER);
+			//write(mode);
+			tmpReturn = parReadData();
+			break;
+		default:
+			;
 	}
 	return tmpReturn;
 }
